@@ -34,6 +34,21 @@ Your teammates hear the meme loud and clear, mixed with your voice. Nothing come
   <sub>Closed, it's just a small bubble you can drag anywhere. Hold it to stop all memes.</sub>
 </p>
 
+## 🕹️ Works with
+
+MemeMic works with **any Android app that uses the microphone**. Pick it under *Sending to* and press Start.
+
+| Games | Voice / chat apps |
+|---|---|
+| **Free Fire** & **Free Fire MAX** ✅ *tested* | Discord |
+| **PUBG Mobile** & **BGMI** (Battlegrounds Mobile India) | WhatsApp calls |
+| **Call of Duty: Mobile** (CODM) | Telegram voice chats |
+| **Mobile Legends: Bang Bang** | Instagram / Messenger calls |
+| **Roblox**, **Among Us**, **Minecraft**, **Stumble Guys** | Google Meet, Zoom |
+| Any game with in-game voice chat | Any app that records the mic |
+
+> ✅ = tested so far. The others use Android's standard microphone APIs, so they should work too. If one doesn't, please [open an issue](https://github.com/XTelegram/MemeMic/issues).
+
 ## Why?
 
 The usual way to play a sound to your squad is to blast it out of the speaker and hope the mic picks it up. That doesn't work: games run **echo cancellation**, which removes anything coming out of your own speaker, so your teammates hear nothing (or a garbled mess).
@@ -232,4 +247,4 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## ⚖️ Disclaimer
 
-Use MemeMic responsibly. Respect the people you play with, the rules of the games and platforms you use, and the rights of whoever made the sounds. MemeMic is not affiliated with Garena, Free Fire, myinstants, or any game or platform mentioned here.
+Use MemeMic responsibly. Respect the people you play with, the rules of the games and platforms you use, and the rights of whoever made the sounds. MemeMic is not affiliated with or endorsed by Garena (Free Fire), Krafton (PUBG Mobile, BGMI), Activision (Call of Duty: Mobile), Moonton (Mobile Legends), Discord, Meta, myinstants, or any other game or platform mentioned here. All trademarks belong to their respective owners and are used only to describe compatibility.
