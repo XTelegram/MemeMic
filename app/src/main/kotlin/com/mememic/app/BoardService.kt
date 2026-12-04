@@ -252,8 +252,12 @@ class BoardService : Service() {
         val dot = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.GREEN) } }
         header.addView(dot, LinearLayout.LayoutParams(sdp(7), sdp(7)).apply { marginStart = sdp(3); marginEnd = sdp(5) })
         Ui.pulse(dot)
-        header.addView(Ui.label(this, "LIVE", 10f * k, Ui.GREEN, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(Ui.label(this, "hold bubble = stop", 9f * k, Ui.MUTED), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        // LIVE keeps its natural width; the hint takes what's left and never wraps
+        header.addView(Ui.label(this, "LIVE", 10f * k, Ui.GREEN, true).apply { maxLines = 1 },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = sdp(6) })
+        header.addView(Ui.label(this, "hold bubble to stop", 8.5f * k, Ui.MUTED).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val close = Ui.label(this, "✕", 11f * k, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             background = Ui.pressable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.SURFACE2) }, headH / 2f)

@@ -18,6 +18,18 @@ Your teammates hear the meme loud and clear, mixed with your voice. Nothing come
 
 ---
 
+## 🎮 See it in action
+
+<p align="center">
+  <img src="docs/screenshots/ingame-panel.png" width="760" alt="MemeMic's meme list open over Free Fire MAX"><br>
+  <sub>Tap the bubble: a compact, scrollable meme list opens over the game. Tap a meme and your squad hears it.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/ingame-bubble.png" width="760" alt="MemeMic's floating bubble over Free Fire MAX"><br>
+  <sub>Closed, it's just a small bubble you can drag anywhere. Hold it to stop all memes.</sub>
+</p>
+
 ## Why?
 
 The usual way to play a sound to your squad is to blast it out of the speaker and hope the mic picks it up. That doesn't work: games run **echo cancellation**, which removes anything coming out of your own speaker, so your teammates hear nothing (or a garbled mess).
