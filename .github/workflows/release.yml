@@ -1,0 +1,99 @@
+# Pushing a tag like v1.0.1 builds a signed release APK and publishes a GitHub Release with it.
+#
+# Signing uses these repository secrets (Settings → Secrets and variables → Actions):
+#   KEYSTORE_BASE64    base64 of the release keystore (.jks)
+#   KEYSTORE_PASSWORD  keystore password
+#   KEY_ALIAS          key alias
+#   KEY_PASSWORD       key password
+# Without them the APK is signed with a throwaway debug key and the release is marked as a pre-release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v1.0.1"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up signing
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing secrets: building with the debug key (pre-release)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > "$RUNNER_TEMP/signing.properties"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build release APK
+        run: |
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon -PsigningProps="$RUNNER_TEMP/signing.properties"
+          else
+            ./gradlew assembleRelease --no-daemon
+          fi
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/MemeMic-${TAG}.apk"
+          sha256sum "out/MemeMic-${TAG}.apk" | tee out/SHA256.txt
+
+      - name: Write release notes
+        run: |
+          SHA=$(cut -d' ' -f1 out/SHA256.txt)
+          cat > out/notes.md <<NOTES
+          ## 📥 Install
+          1. Download **MemeMic-${TAG}.apk** below and install it.
+          2. Start [Shizuku](https://shizuku.rikka.app/download/) (Wireless debugging on Android 11+, or ADB).
+          3. Open MemeMic → **Grant permission** → allow **Display over other apps**.
+          4. Pick your game → **▶ Start** → turn the in-game mic on (off and on once if it was already on).
+
+          Needs Android 10+. No root. See the [README](https://github.com/${GITHUB_REPOSITORY}#readme) for help.
+
+          **SHA-256:** \`${SHA}\`
+          NOTES
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRE=""
+          [ "${{ steps.signing.outputs.signed }}" = "true" ] || PRE="--prerelease"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "out/MemeMic-${TAG}.apk" --clobber
+          else
+            gh release create "$TAG" "out/MemeMic-${TAG}.apk" --title "MemeMic ${TAG}" \
+              --notes-file out/notes.md --generate-notes $PRE
+          fi

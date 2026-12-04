@@ -9,6 +9,10 @@ Your teammates hear the meme loud and clear, mixed with your voice. Nothing come
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)
 ![Shizuku](https://img.shields.io/badge/needs-Shizuku-FF6A3D)
 ![No root](https://img.shields.io/badge/root-not%20needed-2ED47A)
+[![Build](https://github.com/XTelegram/MemeMic/actions/workflows/build.yml/badge.svg)](https://github.com/XTelegram/MemeMic/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/XTelegram/MemeMic?color=FF2E7E)](https://github.com/XTelegram/MemeMic/releases/latest)
+
+**[📥 Download the latest APK](https://github.com/XTelegram/MemeMic/releases/latest)**
 
 <img src="docs/screenshots/library.png" width="250" alt="Meme library"> &nbsp;
 <img src="docs/screenshots/get-memes.png" width="250" alt="Get memes"> &nbsp;
@@ -97,7 +101,7 @@ When you press **Stop** (or close MemeMic), the policy is removed and everything
      adb shell sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh
      ```
    > Without root, Shizuku has to be started again **after every reboot**.
-2. **Install MemeMic** (see [Building](#-building) or grab an APK from Releases).
+2. **Install MemeMic**: download the APK from **[Releases](https://github.com/XTelegram/MemeMic/releases/latest)** (or see [Building](#-building)).
 3. Open MemeMic and tap **Grant permission** for Shizuku.
 4. Allow **Display over other apps** when asked (for the floating bubble).
 5. Get some memes: tap **⬇ Download**, preview, tick, download.
@@ -178,9 +182,18 @@ While MemeMic is live it's using the mic for the game. Stop it, record your clip
 - **Privacy**: there are **no analytics, accounts or tracking**. Audio never leaves your phone. MemeMic only goes online when *you* browse or download memes.
 - The mic takeover only affects the app you choose, and only while MemeMic is live.
 
+## 📥 Download
+
+| Where | What | Who |
+|---|---|---|
+| **[Releases](https://github.com/XTelegram/MemeMic/releases/latest)** | Signed APK for every version | Everyone, no login needed |
+| **[Actions](https://github.com/XTelegram/MemeMic/actions/workflows/build.yml)** → latest run → *Artifacts* | Debug APK built from the newest commit | Testers (needs a GitHub login, kept 90 days) |
+
+> Release and debug APKs are signed with different keys, so you can't install one over the other. Uninstall first (your memes are deleted).
+
 ## 🏗️ Building
 
-Requirements: **JDK 17+** and the **Android SDK** (platform 36). Gradle is included.
+Requirements: **JDK 17+** and the **Android SDK** (platform 36). Gradle is included. Every push is also built automatically by [GitHub Actions](.github/workflows/build.yml); pushing a `v*` tag publishes a release ([release.yml](.github/workflows/release.yml)).
 
 ```sh
 git clone https://github.com/XTelegram/MemeMic.git
