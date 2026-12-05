@@ -64,6 +64,15 @@ class BoardService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Rotation (e.g. MemeMic's portrait screen -> landscape game): rebuild so sizes and positions fit */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (overlay == null) return
+        val listWasOpen = panelView != null
+        showOrHideOverlay()
+        if (listWasOpen) showPanel()
+    }
+
     override fun onDestroy() {
         Engine.listeners -= onLive
         removeOverlay()
@@ -101,6 +110,8 @@ class BoardService : Service() {
     private var quickView: View? = null
     private var quickLp: WindowManager.LayoutParams? = null
     private val quickRows = ArrayList<Ui.Row>()
+    /** You closed the quick buttons with the bubble: keep them closed until the next Start */
+    private var quickDismissed = false
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
@@ -111,6 +122,10 @@ class BoardService : Service() {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.START }
+
+    private val portrait get() = resources.displayMetrics.heightPixels > resources.displayMetrics.widthPixels
+    /** Panel / quick-button scale: the size setting, a bit smaller in portrait (the screen is narrow and tall) */
+    private fun scale() = Prefs.panelScale(this) * (if (portrait) 0.85f else 1f)
 
     private val BUBBLE = 54
     private val BUBBLE_WIN = 66   // a bit bigger than the bubble so its glow isn't clipped
@@ -129,12 +144,22 @@ class BoardService : Service() {
         }
         win.addView(core, android.widget.FrameLayout.LayoutParams(dp(BUBBLE), dp(BUBBLE), Gravity.CENTER))
         bubbleCore = core
-        val lp = overlayLp(dp(BUBBLE_WIN), dp(BUBBLE_WIN)).apply { x = Prefs.bubbleX(this@BoardService); y = Prefs.bubbleY(this@BoardService) }
+        val dm = resources.displayMetrics
+        val lp = overlayLp(dp(BUBBLE_WIN), dp(BUBBLE_WIN)).apply {
+            x = Prefs.bubbleX(this@BoardService).coerceIn(0, maxOf(0, dm.widthPixels - dp(BUBBLE_WIN)))
+            y = Prefs.bubbleY(this@BoardService).coerceIn(0, maxOf(0, dm.heightPixels - dp(BUBBLE_WIN)))
+        }
         win.setOnTouchListener(DragTap(lp, win, onLong = {
             stopAll()
             win.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             Toast.makeText(this, "Stopped", Toast.LENGTH_SHORT).show()
-        }) { if (panelView != null) hidePanel() else showPanel() })
+        }) {
+            when {
+                panelView != null -> hidePanel()
+                quickView != null -> { quickDismissed = true; hideQuick() }
+                else -> showPanel()
+            }
+        })
         runCatching { wm.addView(win, lp); overlay = win; bubbleLp = lp }
             .onFailure { Toast.makeText(this, "Couldn't show floating buttons: ${it.message}", Toast.LENGTH_LONG).show() }
         showQuick()
@@ -154,10 +179,10 @@ class BoardService : Service() {
 
     private fun showQuick() {
         hideQuick()
-        if (!Prefs.quickSlots(this) || panelView != null) return
+        if (!Prefs.quickSlots(this) || panelView != null || quickDismissed) return
         val favs = SoundStore.list(this).filter { it.fav }.take(6)
         if (favs.isEmpty()) return
-        val k = Prefs.panelScale(this)
+        val k = scale()
         fun sdp(v: Int) = dp((v * k).toInt())
         val w = sdp(104); val h = sdp(30); val gap = sdp(4)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -200,10 +225,8 @@ class BoardService : Service() {
     private fun hidePanel() {
         rows.forEach { it.stop() }; rows.clear()
         panelView?.let { runCatching { wm.removeView(it) } }
-        val wasOpen = panelView != null
         panelView = null
         bubbleCore?.alpha = 0.9f
-        if (wasOpen && overlay != null) showQuick()
     }
 
     /** Bubble breathes while a meme is playing */
@@ -232,6 +255,7 @@ class BoardService : Service() {
 
     private fun showPanel() {
         hidePanel()
+        if (quickView != null) quickDismissed = true
         hideQuick()
         val blp = bubbleLp ?: return
         val sounds = SoundStore.listFavFirst(this)
@@ -240,7 +264,7 @@ class BoardService : Service() {
         val margin = dp(8)
 
         // Panel size setting: Small / Medium / Large
-        val k = Prefs.panelScale(this)
+        val k = scale()
         fun sdp(v: Int) = dp((v * k).toInt())
         val panelW = sdp(178); val rowH = sdp(38); val gap = sdp(5); val pad = sdp(7); val headH = sdp(28)
         val rightRoom = screenW - (blp.x + dp(BUBBLE_WIN))
@@ -289,7 +313,8 @@ class BoardService : Service() {
         }
 
         val wantH = pad * 2 + headH + sdp(7) + maxOf(1, sounds.size) * (rowH + gap)
-        val panelH = minOf(wantH, (screenH * 0.55f).toInt())   // never cover more than ~half the screen height
+        // never cover more than ~half the screen height in landscape, about a third in portrait
+        val panelH = minOf(wantH, (screenH * (if (portrait) 0.35f else 0.55f)).toInt())
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
