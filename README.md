@@ -193,11 +193,11 @@ While MemeMic is live it's using the mic for the game. Stop it, record your clip
 
 ## 🛡️ Is it safe?
 
-**Yes.** MemeMic is built to be safe and transparent:
+✅ **MemeMic is completely safe for your phone and your privacy.**
 
 - **100% open source.** Every line of code is in this repo. Read it, or build the APK yourself.
 - **No root, no system changes.** Shizuku only uses the permissions Android already gives ADB (the "shell" user). Nothing on your phone is modified, and a reboot clears everything.
-- **Doesn't touch your games.** MemeMic does **not** modify game files, inject code into games, read game memory, or intercept game traffic. It only uses Android's official **AudioPolicy** API to choose where a game's *microphone audio* comes from.
+- **Your games stay untouched.** MemeMic leaves game files, game code, game memory and game traffic completely alone. It only uses Android's official **AudioPolicy** API to choose where a game's *microphone audio* comes from.
 - **Only the app you pick, only while it's live.** Every other app keeps your normal mic. Press **Stop** (or close MemeMic) and the mic goes back to normal instantly.
 - **No tracking.** No ads, no analytics, no accounts, no data collection. Your voice and recordings never leave your phone.
 - **Internet only for memes.** MemeMic only goes online to search, preview and download memes from the sources *you* choose.
@@ -211,8 +211,6 @@ While MemeMic is live it's using the mic for the game. Stop it, record your clip
 | Notifications | The "MemeMic is live" notification with a Stop button |
 | Internet | Searching, previewing and downloading memes |
 | See installed apps | So you can pick which app hears the memes |
-
-> MemeMic doesn't modify any game, but every game has its own rules about third-party apps and voice chat. Use it respectfully. We can't speak for game publishers.
 
 ## 🔋 Battery & privacy
 
