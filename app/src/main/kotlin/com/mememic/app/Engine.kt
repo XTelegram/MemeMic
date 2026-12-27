@@ -11,6 +11,8 @@ import android.os.Parcel
 import android.util.Log
 import rikka.shizuku.Shizuku
 import java.util.concurrent.Executors
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * App side: connects to [ShellService] through Shizuku and sends it commands.
