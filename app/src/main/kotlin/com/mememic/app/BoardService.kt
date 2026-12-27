@@ -58,7 +58,8 @@ class BoardService : Service() {
         if (intent?.action == ACTION_STOP) {
             Engine.stop(this); stopSelf(); return START_NOT_STICKY
         }
-        startForegroundCompat()
+        val withProjection = intent?.getBooleanExtra("with_projection", false) == true
+        startForegroundCompat(withProjection)
         if (!Engine.live) { stopSelf(); return START_NOT_STICKY }
         showOrHideOverlay()
         return START_NOT_STICKY
@@ -79,7 +80,7 @@ class BoardService : Service() {
         super.onDestroy()
     }
 
-    private fun startForegroundCompat() {
+    private fun startForegroundCompat(withProjection: Boolean = false) {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH, "Soundboard running", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -93,8 +94,14 @@ class BoardService : Service() {
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        else startForeground(NID, n)
+        if (Build.VERSION.SDK_INT >= 34) {
+           val type = if (withProjection)
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+           else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+           startForeground(NID, n, type)
+         } else {
+           startForeground(NID, n)
+        }
     }
 
     // ---------------------------------------------------------------- floating buttons
