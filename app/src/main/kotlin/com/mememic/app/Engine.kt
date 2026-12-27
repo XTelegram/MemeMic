@@ -158,6 +158,24 @@ object Engine {
         }
     }
 
+    fun sendLiveAudio(pcm: ShortArray) {
+        if (!live) return
+        io.execute {
+            runCatching {
+                val bytes = ByteBuffer.allocate(pcm.size * 2)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                    .asShortBuffer()
+                bytes.put(pcm)
+                val data = ByteArray(pcm.size * 2)
+                ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+                    .asShortBuffer().put(pcm)
+                call(ShellService.TX_LIVE_AUDIO, {
+                    it.writeByteArray(data)
+                }) { it.readInt() }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- hear it yourself
 
     private val monitors = ArrayList<Pair<String, android.media.AudioTrack>>()
