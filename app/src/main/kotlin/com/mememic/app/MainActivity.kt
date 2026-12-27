@@ -40,6 +40,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import kotlin.math.log10
+import android.media.projection.MediaProjectionManager
 
 class MainActivity : Activity() {
 
@@ -72,7 +73,7 @@ class MainActivity : Activity() {
     private val onBinderDead = Shizuku.OnBinderDeadListener { main.post { refreshShizuku() } }
     private val onPerm = Shizuku.OnRequestPermissionResultListener { _, _ -> main.post { refreshShizuku() } }
 
-    companion object { private const val REQ_IMPORT = 11; private const val REQ_MIC = 12 }
+    companion object { private const val REQ_IMPORT = 11; private const val REQ_MIC = 12; private const val REQ_CAPTURE = 13 }
 
 
 
