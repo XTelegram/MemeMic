@@ -451,15 +451,15 @@ class ShellService(base: Context) : Binder() {
                     if (liveAudioPos >= liveAudioCurrent.size) {
                         liveAudioCurrent = liveAudioQueue.pollFirst() ?: ShortArray(0)
                         liveAudioPos = 0
- 
+
                     if (liveAudioCurrent.isEmpty()) break
-                }
+                    }
 
-                val cnt = minOf(n - i, liveAudioCurrent.size - liveAudioPos)
+                    val cnt = minOf(n - i, liveAudioCurrent.size - liveAudioPos)
 
-                for (j in 0 until cnt) {
-                    acc[i + j] += liveAudioCurrent[liveAudioPos + j] * sg
-                }
+                    for (j in 0 until cnt) {
+                        acc[i + j] += liveAudioCurrent[liveAudioPos + j] * sg
+                    }
 
                     i += cnt
                     liveAudioPos += cnt
