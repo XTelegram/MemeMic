@@ -103,8 +103,9 @@ class ShellService(base: Context) : Binder() {
     private class Voice(val id: String, val data: ShortArray) { var pos = 0 }
     private val voices = ArrayList<Voice>()
     private val liveAudioLock = Any()
-private var liveAudio = ShortArray(0)
-private var liveAudioPos = 0
+    private val liveAudioQueue = java.util.ArrayDeque<ShortArray>()
+    private var liveAudioCurrent = ShortArray(0)
+    private var liveAudioPos = 0
 
     init {
         // Our reflection targets are @SystemApi; lift hidden-API checks for this process (no-op if already off)
@@ -139,10 +140,16 @@ private var liveAudioPos = 0
                         .asShortBuffer()
                     val chunk = ShortArray(shorts.remaining())
                     shorts.get(chunk)
+
                     synchronized(liveAudioLock) {
-                        liveAudio = chunk
-                        liveAudioPos = 0
+                        while (liveAudioQueue.size >= 50) {
+                            liveAudioQueue.removeFirst()
+                        }
+                        if (chunk.isNotEmpty()) {
+                            liveAudioQueue.addLast(chunk)
+                        } 
                     }
+
                     reply?.writeInt(0)
                 }
                 TX_START -> {
@@ -259,6 +266,11 @@ private var liveAudioPos = 0
         policy = null
         targetUid = -1
         synchronized(voices) { voices.clear() }
+        synchronized(liveAudioLock) {
+            liveAudioQueue.clear()
+            liveAudioCurrent = ShortArray(0)
+            liveAudioPos = 0
+        }
     }
 
     /** Steps 1–4 from the class comment, via reflection (these are @SystemApi). */
@@ -433,14 +445,24 @@ private var liveAudioPos = 0
                 }
             }
             synchronized(liveAudioLock) {
-                val cnt = minOf(n, liveAudio.size - liveAudioPos)
-                for (i in 0 until cnt) {
-                    acc[i] += liveAudio[liveAudioPos + i] * sg
+                var i = 0
+
+                while (i < n) {
+                    if (liveAudioPos >= liveAudioCurrent.size) {
+                        liveAudioCurrent = liveAudioQueue.pollFirst() ?: ShortArray(0)
+                        liveAudioPos = 0
+ 
+                    if (liveAudioCurrent.isEmpty()) break
                 }
-                liveAudioPos += cnt
-                if (liveAudioPos >= liveAudio.size) {
-                    liveAudio = ShortArray(0)
-                    liveAudioPos = 0
+
+                val cnt = minOf(n - i, liveAudioCurrent.size - liveAudioPos)
+
+                for (j in 0 until cnt) {
+                    acc[i + j] += liveAudioCurrent[liveAudioPos + j] * sg
+                }
+
+                    i += cnt
+                    liveAudioPos += cnt
                 }
             }
             for (i in 0 until n) {
