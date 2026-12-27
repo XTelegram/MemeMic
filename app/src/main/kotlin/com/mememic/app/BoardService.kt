@@ -30,6 +30,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.abs
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Foreground service: keeps MemeMic's process (and so the Shizuku shell service) alive while
