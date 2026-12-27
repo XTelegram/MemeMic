@@ -49,6 +49,7 @@ class ShellService(base: Context) : Binder() {
         const val TX_GAINS = FIRST_CALL_TRANSACTION + 7
         const val TX_STATUS = FIRST_CALL_TRANSACTION + 8
         const val TX_STOP_ID = FIRST_CALL_TRANSACTION + 9
+        const val TX_LIVE_AUDIO = FIRST_CALL_TRANSACTION + 10
         /** Shizuku's own "destroy" transaction for user services */
         const val TX_DESTROY = 16777115
     }
@@ -101,6 +102,10 @@ class ShellService(base: Context) : Binder() {
     /** Sounds currently playing (several can overlap) */
     private class Voice(val id: String, val data: ShortArray) { var pos = 0 }
     private val voices = ArrayList<Voice>()
+    private val liveAudioLock = Any()
+    private val liveAudioQueue = java.util.ArrayDeque<ShortArray>()
+    private var liveAudioCurrent = ShortArray(0)
+    private var liveAudioPos = 0
 
     init {
         // Our reflection targets are @SystemApi; lift hidden-API checks for this process (no-op if already off)
@@ -128,6 +133,25 @@ class ShellService(base: Context) : Binder() {
         val ident = clearCallingIdentity()
         try {
             when (code) {
+                TX_LIVE_AUDIO -> {
+                    val pcm = data.createByteArray() ?: ByteArray(0)
+                    val shorts = ByteBuffer.wrap(pcm)
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                        .asShortBuffer()
+                    val chunk = ShortArray(shorts.remaining())
+                    shorts.get(chunk)
+
+                    synchronized(liveAudioLock) {
+                        while (liveAudioQueue.size >= 50) {
+                            liveAudioQueue.removeFirst()
+                        }
+                        if (chunk.isNotEmpty()) {
+                            liveAudioQueue.addLast(chunk)
+                        } 
+                    }
+
+                    reply?.writeInt(0)
+                }
                 TX_START -> {
                     val uid = data.readInt(); val mg = data.readFloat(); val sg = data.readFloat()
                     echoWanted = if (data.dataAvail() >= 4) data.readInt() != 0 else true
@@ -242,6 +266,11 @@ class ShellService(base: Context) : Binder() {
         policy = null
         targetUid = -1
         synchronized(voices) { voices.clear() }
+        synchronized(liveAudioLock) {
+            liveAudioQueue.clear()
+            liveAudioCurrent = ShortArray(0)
+            liveAudioPos = 0
+        }
     }
 
     /** Steps 1–4 from the class comment, via reflection (these are @SystemApi). */
@@ -413,6 +442,27 @@ class ShellService(base: Context) : Binder() {
                     for (i in 0 until cnt) acc[i] += v.data[v.pos + i] * sg
                     v.pos += cnt
                     if (v.pos >= v.data.size) it.remove()
+                }
+            }
+            synchronized(liveAudioLock) {
+                var i = 0
+
+                while (i < n) {
+                    if (liveAudioPos >= liveAudioCurrent.size) {
+                        liveAudioCurrent = liveAudioQueue.pollFirst() ?: ShortArray(0)
+                        liveAudioPos = 0
+
+                    if (liveAudioCurrent.isEmpty()) break
+                    }
+
+                    val cnt = minOf(n - i, liveAudioCurrent.size - liveAudioPos)
+
+                    for (j in 0 until cnt) {
+                        acc[i + j] += liveAudioCurrent[liveAudioPos + j] * sg
+                    }
+
+                    i += cnt
+                    liveAudioPos += cnt
                 }
             }
             for (i in 0 until n) {

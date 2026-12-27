@@ -40,6 +40,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import kotlin.math.log10
+import android.media.projection.MediaProjectionManager
 
 class MainActivity : Activity() {
 
@@ -72,7 +73,7 @@ class MainActivity : Activity() {
     private val onBinderDead = Shizuku.OnBinderDeadListener { main.post { refreshShizuku() } }
     private val onPerm = Shizuku.OnRequestPermissionResultListener { _, _ -> main.post { refreshShizuku() } }
 
-    companion object { private const val REQ_IMPORT = 11; private const val REQ_MIC = 12 }
+    companion object { private const val REQ_IMPORT = 11; private const val REQ_MIC = 12; private const val REQ_CAPTURE = 13 }
 
 
 
@@ -353,6 +354,11 @@ class MainActivity : Activity() {
         pollStatus()
     }
 
+    private fun requestAudioCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), REQ_CAPTURE)
+    }
+
     override fun onPause() { super.onPause(); resumed = false }
 
     override fun onDestroy() {
@@ -423,19 +429,51 @@ class MainActivity : Activity() {
 
     private fun toggleLive() {
         if (Engine.live) {
-            Engine.stop(this); stopService(Intent(this, BoardService::class.java)); return
+            Engine.stop(this)
+            stopService(Intent(this, BoardService::class.java))
+            return
         }
+
         if (Engine.shizukuState() != Engine.ShizukuState.READY) {
-            refreshShizuku(); toast(shizukuText.text.toString()); return
+            refreshShizuku()
+            toast(shizukuText.text.toString())
+            return
         }
+
+        startBtn.isEnabled = false
+        requestAudioCapture()
+    }
+
+    private fun startLive(resultCode: Int, projectionData: Intent) {
         startBtn.isEnabled = false
         setStatus(Ui.AMBER, "Starting…", "", false)
-        Engine.start(this, Prefs.target(this), Prefs.micGain(this) / 100f, Prefs.memeGain(this) / 100f, Prefs.echoCancel(this)) { err ->
+
+        Engine.start(
+            this,
+            Prefs.target(this),
+            Prefs.micGain(this) / 100f,
+            Prefs.memeGain(this) / 100f,
+            Prefs.echoCancel(this)
+        ) { err ->
             startBtn.isEnabled = true
-            if (err != null) { setStatus(Ui.RED, "Couldn't start", err, false); return@start }
-            startForegroundService(Intent(this, BoardService::class.java))
-            if (Prefs.overlay(this) && !Settings.canDrawOverlays(this))
+
+            if (err != null) {
+                setStatus(Ui.RED, "Couldn't start", err, false)
+                return@start
+            }
+
+            val serviceIntent = Intent(this, BoardService::class.java).apply {
+                putExtra("with_projection", true)
+                putExtra("result_code", resultCode)
+                putExtra("projection_data", projectionData)
+            }
+
+        startForegroundService(serviceIntent)
+
+            if (Prefs.overlay(this) && !Settings.canDrawOverlays(this)) {
                 toast("Floating panel is off: allow \"Display over other apps\" for MemeMic")
+            }
+
             refreshLive()
         }
     }
@@ -613,6 +651,15 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_CAPTURE) {
+           if (resultCode == RESULT_OK && data != null) {
+               startLive(resultCode, data)
+           } else {
+               startBtn.isEnabled = true
+               toast("Izin audio ditolak")
+           }
+           return
+        }
         if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || data == null) return
         val uris = ArrayList<Uri>()
         data.clipData?.let { c -> for (i in 0 until c.itemCount) uris += c.getItemAt(i).uri }

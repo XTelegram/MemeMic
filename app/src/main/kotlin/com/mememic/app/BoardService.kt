@@ -1,5 +1,10 @@
 package com.mememic.app
 
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -25,6 +30,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.abs
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Foreground service: keeps MemeMic's process (and so the Shizuku shell service) alive while
@@ -32,6 +39,11 @@ import kotlin.math.abs
  */
 class BoardService : Service() {
 
+    private var mediaProjection: MediaProjection? = null
+    private var playbackRecord: AudioRecord? = null
+    private var playbackThread: Thread? = null
+    private var projectionMode = false
+    
     companion object {
         const val ACTION_STOP = "com.mememic.app.STOP"
         const val ACTION_REFRESH = "com.mememic.app.REFRESH"
@@ -58,12 +70,123 @@ class BoardService : Service() {
         if (intent?.action == ACTION_STOP) {
             Engine.stop(this); stopSelf(); return START_NOT_STICKY
         }
-        startForegroundCompat()
+        if (intent?.getBooleanExtra("with_projection", false) == true) {
+            projectionMode = true
+        }
+
+        startForegroundCompat(projectionMode)
+
+        if (projectionMode && mediaProjection == null) {
+            startPlaybackCapture(intent)
+        }
         if (!Engine.live) { stopSelf(); return START_NOT_STICKY }
         showOrHideOverlay()
         return START_NOT_STICKY
     }
 
+    private fun startPlaybackCapture(intent: Intent?) {
+        val resultCode = intent?.getIntExtra("result_code", 0) ?: 0
+        val data = intent?.getParcelableExtra<Intent>("projection_data") ?: return
+
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+
+        mediaProjection = runCatching {
+        manager.getMediaProjection(resultCode, data)
+        }.getOrElse {
+            android.util.Log.e("MemeMic", "MediaProjection failed", it)
+            return
+        }
+
+        val projection = mediaProjection ?: return
+
+        projection.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                playbackThread?.interrupt()
+                playbackThread = null
+
+                runCatching {
+                    playbackRecord?.stop()
+                    playbackRecord?.release()
+                }
+                playbackRecord = null
+                mediaProjection = null
+            }
+        }, Handler(Looper.getMainLooper()))
+
+        try {
+           val config = AudioPlaybackCaptureConfiguration.Builder(projection)
+               .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
+               .build()
+
+           val format = AudioFormat.Builder()
+               .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+               .setSampleRate(ShellService.SR)
+               .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+               .build()
+
+           val bufferSize = AudioRecord.getMinBufferSize(
+               ShellService.SR,
+               AudioFormat.CHANNEL_IN_MONO,
+               AudioFormat.ENCODING_PCM_16BIT
+        )
+
+        if (bufferSize <= 0) {
+            throw IllegalStateException("Invalid audio buffer size: $bufferSize")
+        }
+
+        val record = AudioRecord.Builder()
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(maxOf(bufferSize, 4096))
+            .setAudioPlaybackCaptureConfig(config)
+            .build()
+
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            throw IllegalStateException("AudioRecord initialization failed")
+        }
+
+        playbackRecord = record
+        record.startRecording()
+
+        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            throw IllegalStateException("Audio playback capture did not start")
+        }
+
+        playbackThread = Thread {
+            val buffer = ShortArray(ShellService.FRAME)
+
+            while (!Thread.currentThread().isInterrupted) {
+                val count = record.read(buffer, 0, buffer.size)
+
+                if (count > 0) {
+                    Engine.sendLiveAudio(buffer.copyOf(count))
+                } else {
+                    break
+                }
+            }
+        }.apply {
+            name = "MemeMicPlaybackCapture"
+            start()
+        }
+
+        } catch (e: Exception) {
+            android.util.Log.e("MemeMic", "Playback capture failed", e)
+
+            playbackThread?.interrupt()
+            playbackThread = null
+
+            runCatching {
+                playbackRecord?.stop()
+                playbackRecord?.release()
+            }
+
+            playbackRecord = null
+
+            runCatching { projection.stop() }
+            mediaProjection = null
+        }
+    }
+    
     /** Rotation (e.g. MemeMic's portrait screen -> landscape game): rebuild so sizes and positions fit */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -76,10 +199,22 @@ class BoardService : Service() {
     override fun onDestroy() {
         Engine.listeners -= onLive
         removeOverlay()
+        playbackThread?.interrupt()
+        playbackThread = null
+
+        runCatching {
+            playbackRecord?.stop()
+            playbackRecord?.release()
+        }
+        playbackRecord = null
+
+        projectionMode = false
+        mediaProjection?.stop()
+        mediaProjection = null
         super.onDestroy()
     }
 
-    private fun startForegroundCompat() {
+    private fun startForegroundCompat(withProjection: Boolean = false) {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH, "Soundboard running", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -93,8 +228,14 @@ class BoardService : Service() {
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        else startForeground(NID, n)
+        if (Build.VERSION.SDK_INT >= 34) {
+           val type = if (withProjection)
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+           else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+           startForeground(NID, n, type)
+         } else {
+           startForeground(NID, n)
+        }
     }
 
     // ---------------------------------------------------------------- floating buttons

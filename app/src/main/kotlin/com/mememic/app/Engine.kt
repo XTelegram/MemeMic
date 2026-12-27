@@ -11,6 +11,8 @@ import android.os.Parcel
 import android.util.Log
 import rikka.shizuku.Shizuku
 import java.util.concurrent.Executors
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * App side: connects to [ShellService] through Shizuku and sends it commands.
@@ -155,6 +157,25 @@ object Engine {
                 if (ok) null else "Sound didn't load"
             }.getOrElse { "Couldn't play: ${it.message}" }
             if (done != null) main.post { done(err) }
+        }
+    }
+
+    fun sendLiveAudio(pcm: ShortArray) {
+        if (!live) return
+
+        io.execute {
+            runCatching {
+                val data = ByteArray(pcm.size * 2)
+
+                ByteBuffer.wrap(data)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                    .asShortBuffer()
+                    .put(pcm)
+
+                call(ShellService.TX_LIVE_AUDIO, {
+                    it.writeByteArray(data)
+                }) { it.readInt() }
+            }
         }
     }
 

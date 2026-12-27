@@ -21,7 +21,7 @@ import kotlin.math.abs
 object SoundStore {
     data class Sound(val id: String, val name: String, val fav: Boolean = false)
 
-    private const val MAX_SECONDS = 60
+    private const val MAX_SECONDS = 300
     private const val SR = ShellService.SR
 
     private fun dir(ctx: Context) = File(ctx.filesDir, "sounds").apply { mkdirs() }
