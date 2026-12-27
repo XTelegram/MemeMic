@@ -132,6 +132,19 @@ private var liveAudioPos = 0
         val ident = clearCallingIdentity()
         try {
             when (code) {
+                TX_LIVE_AUDIO -> {
+                    val pcm = data.createByteArray() ?: ByteArray(0)
+                    val shorts = ByteBuffer.wrap(pcm)
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                        .asShortBuffer()
+                    val chunk = ShortArray(shorts.remaining())
+                    shorts.get(chunk)
+                    synchronized(liveAudioLock) {
+                        liveAudio = chunk
+                        liveAudioPos = 0
+                    }
+                    reply?.writeInt(0)
+                }
                 TX_START -> {
                     val uid = data.readInt(); val mg = data.readFloat(); val sg = data.readFloat()
                     echoWanted = if (data.dataAvail() >= 4) data.readInt() != 0 else true
@@ -417,6 +430,17 @@ private var liveAudioPos = 0
                     for (i in 0 until cnt) acc[i] += v.data[v.pos + i] * sg
                     v.pos += cnt
                     if (v.pos >= v.data.size) it.remove()
+                }
+            }
+            synchronized(liveAudioLock) {
+                val cnt = minOf(n, liveAudio.size - liveAudioPos)
+                for (i in 0 until cnt) {
+                    acc[i] += liveAudio[liveAudioPos + i] * sg
+                }
+                liveAudioPos += cnt
+                if (liveAudioPos >= liveAudio.size) {
+                    liveAudio = ShortArray(0)
+                    liveAudioPos = 0
                 }
             }
             for (i in 0 until n) {
