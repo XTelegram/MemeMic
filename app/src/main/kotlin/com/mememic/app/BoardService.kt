@@ -1,5 +1,10 @@
 package com.mememic.app
 
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -32,6 +37,10 @@ import kotlin.math.abs
  */
 class BoardService : Service() {
 
+    private var mediaProjection: MediaProjection? = null
+    private var playbackRecord: AudioRecord? = null
+    private var playbackThread: Thread? = null
+    
     companion object {
         const val ACTION_STOP = "com.mememic.app.STOP"
         const val ACTION_REFRESH = "com.mememic.app.REFRESH"
@@ -60,9 +69,63 @@ class BoardService : Service() {
         }
         val withProjection = intent?.getBooleanExtra("with_projection", false) == true
         startForegroundCompat(withProjection)
+        if (withProjection) startPlaybackCapture(intent)
         if (!Engine.live) { stopSelf(); return START_NOT_STICKY }
         showOrHideOverlay()
         return START_NOT_STICKY
+    }
+
+    private fun startPlaybackCapture(intent: Intent?) {
+        val resultCode = intent?.getIntExtra("result_code", 0) ?: 0
+        val data = intent?.getParcelableExtra<Intent>("projection_data") ?: return
+
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+
+        mediaProjection = runCatching {
+        manager.getMediaProjection(resultCode, data)
+        }.getOrElse {
+            android.util.Log.e("MemeMic", "MediaProjection failed", it)
+            return
+        }
+
+        val config = AudioPlaybackCaptureConfiguration.Builder(mediaProjection!!)
+            .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .build()
+
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(ShellService.SR)
+            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+            .build()
+
+        val bufferSize = AudioRecord.getMinBufferSize(
+            ShellService.SR,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+
+        playbackRecord = AudioRecord.Builder()
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(maxOf(bufferSize, 4096))
+            .setAudioPlaybackCaptureConfig(config)
+            .build()
+
+        playbackRecord?.startRecording()
+
+        playbackThread = Thread {
+            val buffer = ShortArray(ShellService.FRAME)
+            while (!Thread.currentThread().isInterrupted) {
+                val count = playbackRecord?.read(buffer, 0, buffer.size) ?: -1
+                if (count > 0) {
+                Engine.sendLiveAudio(buffer.copyOf(count))
+                } else {
+                    break
+                }
+            }
+        }.apply {
+            name = "MemeMicPlaybackCapture"
+            start()
+        }
     }
 
     /** Rotation (e.g. MemeMic's portrait screen -> landscape game): rebuild so sizes and positions fit */
@@ -77,6 +140,17 @@ class BoardService : Service() {
     override fun onDestroy() {
         Engine.listeners -= onLive
         removeOverlay()
+        playbackThread?.interrupt()
+        playbackThread = null
+
+        runCatching {
+            playbackRecord?.stop()
+            playbackRecord?.release()
+        }
+        playbackRecord = null
+
+        mediaProjection?.stop()
+        mediaProjection = null
         super.onDestroy()
     }
 
