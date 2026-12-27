@@ -354,6 +354,11 @@ class MainActivity : Activity() {
         pollStatus()
     }
 
+    private fun requestAudioCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), REQ_CAPTURE)
+    }
+
     override fun onPause() { super.onPause(); resumed = false }
 
     override fun onDestroy() {
@@ -614,6 +619,14 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_CAPTURE) {
+           if (resultCode == RESULT_OK && data != null) {
+              toast("Izin audio diberikan")
+           } else {
+              toast("Izin audio ditolak")
+           }
+           return
+        }
         if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || data == null) return
         val uris = ArrayList<Uri>()
         data.clipData?.let { c -> for (i in 0 until c.itemCount) uris += c.getItemAt(i).uri }
