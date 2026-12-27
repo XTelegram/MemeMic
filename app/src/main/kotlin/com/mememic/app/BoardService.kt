@@ -40,6 +40,7 @@ class BoardService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var playbackRecord: AudioRecord? = null
     private var playbackThread: Thread? = null
+    private var projectionMode = false
     
     companion object {
         const val ACTION_STOP = "com.mememic.app.STOP"
@@ -67,9 +68,15 @@ class BoardService : Service() {
         if (intent?.action == ACTION_STOP) {
             Engine.stop(this); stopSelf(); return START_NOT_STICKY
         }
-        val withProjection = intent?.getBooleanExtra("with_projection", false) == true
-        startForegroundCompat(withProjection)
-        if (withProjection) startPlaybackCapture(intent)
+        if (intent?.getBooleanExtra("with_projection", false) == true) {
+            projectionMode = true
+        }
+
+        startForegroundCompat(projectionMode)
+
+        if (projectionMode && mediaProjection == null) {
+            startPlaybackCapture(intent)
+        }
         if (!Engine.live) { stopSelf(); return START_NOT_STICKY }
         showOrHideOverlay()
         return START_NOT_STICKY
