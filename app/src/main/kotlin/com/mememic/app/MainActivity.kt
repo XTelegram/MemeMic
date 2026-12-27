@@ -429,22 +429,19 @@ class MainActivity : Activity() {
 
     private fun toggleLive() {
         if (Engine.live) {
-            Engine.stop(this); stopService(Intent(this, BoardService::class.java)); return
+            Engine.stop(this)
+            stopService(Intent(this, BoardService::class.java))
+            return
         }
+
         if (Engine.shizukuState() != Engine.ShizukuState.READY) {
-            refreshShizuku(); toast(shizukuText.text.toString()); return
+            refreshShizuku()
+            toast(shizukuText.text.toString())
+            return
         }
+
+        startBtn.isEnabled = false
         requestAudioCapture()
-        return
-        setStatus(Ui.AMBER, "Starting…", "", false)
-        Engine.start(this, Prefs.target(this), Prefs.micGain(this) / 100f, Prefs.memeGain(this) / 100f, Prefs.echoCancel(this)) { err ->
-            startBtn.isEnabled = true
-            if (err != null) { setStatus(Ui.RED, "Couldn't start", err, false); return@start }
-            startForegroundService(Intent(this, BoardService::class.java))
-            if (Prefs.overlay(this) && !Settings.canDrawOverlays(this))
-                toast("Floating panel is off: allow \"Display over other apps\" for MemeMic")
-            refreshLive()
-        }
     }
 
     private fun startLive(resultCode: Int, projectionData: Intent) {
