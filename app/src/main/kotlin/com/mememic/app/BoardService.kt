@@ -97,6 +97,20 @@ class BoardService : Service() {
             return
         }
 
+        mediaProjection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                playbackThread?.interrupt()
+                playbackThread = null
+
+                runCatching {
+                    playbackRecord?.stop()
+                    playbackRecord?.release()
+                }
+                playbackRecord = null
+                mediaProjection = null
+            }
+        }, Handler(Looper.getMainLooper()))
+
         val config = AudioPlaybackCaptureConfiguration.Builder(mediaProjection!!)
             .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
             .build()
@@ -158,6 +172,7 @@ class BoardService : Service() {
         }
         playbackRecord = null
 
+        projectionMode = false
         mediaProjection?.stop()
         mediaProjection = null
         super.onDestroy()
