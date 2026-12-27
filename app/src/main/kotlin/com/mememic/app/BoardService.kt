@@ -91,7 +91,7 @@ class BoardService : Service() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
         mediaProjection = runCatching {
-    manager.getMediaProjection(resultCode, data)
+        manager.getMediaProjection(resultCode, data)
         }.getOrElse {
             android.util.Log.e("MemeMic", "MediaProjection failed", it)
             return
