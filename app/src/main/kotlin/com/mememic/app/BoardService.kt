@@ -91,13 +91,15 @@ class BoardService : Service() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
         mediaProjection = runCatching {
-        manager.getMediaProjection(resultCode, data)
+    manager.getMediaProjection(resultCode, data)
         }.getOrElse {
             android.util.Log.e("MemeMic", "MediaProjection failed", it)
             return
         }
 
-        mediaProjection?.registerCallback(object : MediaProjection.Callback() {
+        val projection = mediaProjection ?: return
+
+        projection.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 playbackThread?.interrupt()
                 playbackThread = null
@@ -111,36 +113,53 @@ class BoardService : Service() {
             }
         }, Handler(Looper.getMainLooper()))
 
-        val config = AudioPlaybackCaptureConfiguration.Builder(mediaProjection!!)
-            .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
-            .build()
+        try {
+           val config = AudioPlaybackCaptureConfiguration.Builder(projection)
+               .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
+               .build()
 
-        val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(ShellService.SR)
-            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-            .build()
+           val format = AudioFormat.Builder()
+               .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+               .setSampleRate(ShellService.SR)
+               .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+               .build()
 
-        val bufferSize = AudioRecord.getMinBufferSize(
-            ShellService.SR,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
+           val bufferSize = AudioRecord.getMinBufferSize(
+               ShellService.SR,
+               AudioFormat.CHANNEL_IN_MONO,
+               AudioFormat.ENCODING_PCM_16BIT
         )
 
-        playbackRecord = AudioRecord.Builder()
+        if (bufferSize <= 0) {
+            throw IllegalStateException("Invalid audio buffer size: $bufferSize")
+        }
+
+        val record = AudioRecord.Builder()
             .setAudioFormat(format)
             .setBufferSizeInBytes(maxOf(bufferSize, 4096))
             .setAudioPlaybackCaptureConfig(config)
             .build()
 
-        playbackRecord?.startRecording()
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            throw IllegalStateException("AudioRecord initialization failed")
+        }
+
+        playbackRecord = record
+        record.startRecording()
+
+        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            throw IllegalStateException("Audio playback capture did not start")
+        }
 
         playbackThread = Thread {
             val buffer = ShortArray(ShellService.FRAME)
+
             while (!Thread.currentThread().isInterrupted) {
-                val count = playbackRecord?.read(buffer, 0, buffer.size) ?: -1
+                val count = record.read(buffer, 0, buffer.size)
+
                 if (count > 0) {
-                Engine.sendLiveAudio(buffer.copyOf(count))
+                    Engine.sendLiveAudio(buffer.copyOf(count))
                 } else {
                     break
                 }
@@ -149,8 +168,25 @@ class BoardService : Service() {
             name = "MemeMicPlaybackCapture"
             start()
         }
-    }
 
+        } catch (e: Exception) {
+            android.util.Log.e("MemeMic", "Playback capture failed", e)
+
+            playbackThread?.interrupt()
+            playbackThread = null
+
+            runCatching {
+                playbackRecord?.stop()
+                playbackRecord?.release()
+            }
+
+            playbackRecord = null
+
+            runCatching { projection.stop() }
+            mediaProjection = null
+        }
+    }
+    
     /** Rotation (e.g. MemeMic's portrait screen -> landscape game): rebuild so sizes and positions fit */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
