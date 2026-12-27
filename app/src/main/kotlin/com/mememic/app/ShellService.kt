@@ -49,6 +49,7 @@ class ShellService(base: Context) : Binder() {
         const val TX_GAINS = FIRST_CALL_TRANSACTION + 7
         const val TX_STATUS = FIRST_CALL_TRANSACTION + 8
         const val TX_STOP_ID = FIRST_CALL_TRANSACTION + 9
+        const val TX_LIVE_AUDIO = FIRST_CALL_TRANSACTION + 10
         /** Shizuku's own "destroy" transaction for user services */
         const val TX_DESTROY = 16777115
     }
@@ -101,6 +102,9 @@ class ShellService(base: Context) : Binder() {
     /** Sounds currently playing (several can overlap) */
     private class Voice(val id: String, val data: ShortArray) { var pos = 0 }
     private val voices = ArrayList<Voice>()
+    private val liveAudioLock = Any()
+private var liveAudio = ShortArray(0)
+private var liveAudioPos = 0
 
     init {
         // Our reflection targets are @SystemApi; lift hidden-API checks for this process (no-op if already off)
